@@ -11,6 +11,8 @@ export default function InvoiceEditor() {
   const [lineItems, setLineItems] = useState<any[]>([]);
   const [message, setMessage] = useState("");
   const [headerList, setHeaderList] = useState<any[]>([]);
+  const [toast, setToast] = useState<{message: string, type: "success" | "error"} | null>(null);
+
 
   
 
@@ -101,22 +103,29 @@ const handleLineItemChange = (index: number, key: string, value: any) => {
 
 
   const handleSave = async () => {
-    setLoading(true);
-    const payload = { SalesOrderHeader: [headerList], SalesOrderDetail: lineItems };
-    try {
-      const res = await fetch("http://localhost:5000/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) throw new Error("Save failed");
-      setMessage("Saved successfully!");
-    } catch (err) {
-      console.error(err);
-      setMessage("Save failed.");
-    }
-    setLoading(false);
-  };
+  setLoading(true);
+  const payload = { SalesOrderHeader: headerList, SalesOrderDetail: lineItems };
+
+  try {
+    const res = await fetch("http://localhost:5000/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error("Save failed");
+
+    setToast({ message: "Saved successfully!", type: "success" });
+  } catch (err) {
+    console.error(err);
+    setToast({ message: "Save failed.", type: "error" });
+  }
+
+  setLoading(false);
+
+  // Auto-hide after 3 seconds
+  setTimeout(() => setToast(null), 3000);
+};
+
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-50 p-8 font-sans">
@@ -234,8 +243,6 @@ const handleLineItemChange = (index: number, key: string, value: any) => {
     </div>
   </div>
 )}
-
-
         {/* Save Button */}
         {headerList.length > 0 && lineItems.length > 0 && (
           <div className="mt-6 flex justify-center">
@@ -249,6 +256,16 @@ const handleLineItemChange = (index: number, key: string, value: any) => {
           </div>
         )}
       </div>
-    </div>
+       {/* ----------------- TOAST COMPONENT ----------------- */}
+    {toast && (
+      <div
+        className={`fixed top-6 right-6 px-6 py-3 rounded shadow-lg text-white transition-opacity duration-500 ${
+          toast.type === "success" ? "bg-green-500" : "bg-red-500"
+        }`}
+      >
+        {toast.message}
+      </div>
+    )}
+    </div>    
   );
 }

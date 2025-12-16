@@ -7,6 +7,41 @@ import os
 from flask_cors import CORS
 import json
 import re
+import sqlite3
+
+def init_db():
+    conn = sqlite3.connect("invoices.db")
+    cursor = conn.cursor()
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS sales_order_header (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_number TEXT,
+        invoice_date TEXT,
+        vendor_name TEXT,
+        vendor_address TEXT,
+        customer_name TEXT,
+        total_amount REAL,
+        tax_amount REAL,
+        currency TEXT
+    )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS sales_order_detail (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        header_id INTEGER,
+        product_name TEXT,
+        quantity INTEGER,
+        unit_price REAL,
+        line_total REAL,
+        FOREIGN KEY (header_id) REFERENCES sales_order_header(id)
+    )
+    """)
+
+    conn.commit()
+    conn.close()
+
 
 app = Flask(__name__)
 CORS(app)
@@ -133,5 +168,67 @@ def upload_invoice():
         mimetype="text/event-stream"
     )
 
+@app.route("/save", methods=["POST"])
+def save_invoice():
+    data = request.json
+    headers = data.get("SalesOrderHeader", [])
+    details = data.get("SalesOrderDetail", [])
+
+    if not headers or not details:
+        return jsonify({"error": "Missing data"}), 400
+
+    conn = sqlite3.connect("invoices.db")
+    cursor = conn.cursor()
+
+    try:
+        header = headers[0]
+
+        # 🔥 FIX: flatten if nested list
+        if isinstance(header, list):
+            header = header[0]
+
+        cursor.execute("""
+            INSERT INTO sales_order_header
+            (invoice_number, invoice_date, vendor_name, vendor_address,
+             customer_name, total_amount, tax_amount, currency)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            header.get("invoice_number"),
+            header.get("invoice_date"),
+            header.get("vendor_name"),
+            header.get("vendor_address"),
+            header.get("customer_name"),
+            header.get("total_amount"),
+            header.get("tax_amount"),
+            header.get("currency")
+        ))
+
+        header_id = cursor.lastrowid
+
+        for item in details:
+            cursor.execute("""
+                INSERT INTO sales_order_detail
+                (header_id, product_name, quantity, unit_price, line_total)
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                header_id,
+                item.get("product_name"),
+                item.get("quantity"),
+                item.get("unit_price"),
+                item.get("line_total")
+            ))
+
+        conn.commit()
+        return jsonify({"status": "saved", "invoice_id": header_id}), 200
+
+    except Exception as e:
+        conn.rollback()
+        print("DB Save Error:", e)
+        return jsonify({"error": "Database save failed"}), 500
+
+    finally:
+        conn.close()
+
 if __name__ == "__main__":
+    init_db()
     app.run(debug=True)
